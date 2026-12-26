@@ -164,6 +164,15 @@ export default function ExpenseListPage() {
                 </p>
             </header>
 
+            {/* 支出登録へのリンク */}
+            <Link
+                to="/expenses/new"
+                className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-[#f0dcad] bg-gradient-to-r from-[#b9a079] via-[#f0dcad] to-[#b9a079] px-5 py-3 font-semibold text-[#182235] transition-all hover:brightness-110 active:scale-[0.98]"
+            >
+                <Plus size={20} />
+                支出を追加
+            </Link>
+
             {/* 月間サマリー */}
             <GlassCard>
                 <div className="flex items-center justify-between gap-3">
@@ -331,15 +340,6 @@ export default function ExpenseListPage() {
                     ))
                 )}
             </section>
-
-            {/* 支出登録へのリンク */}
-            <Link
-                to="/expenses/new"
-                className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-[#f0dcad] bg-gradient-to-r from-[#b9a079] via-[#f0dcad] to-[#b9a079] px-5 py-3 font-semibold text-[#182235] transition-all hover:brightness-110 active:scale-[0.98]"
-            >
-                <Plus size={20} />
-                支出を追加
-            </Link>
         </div>
     );
 }

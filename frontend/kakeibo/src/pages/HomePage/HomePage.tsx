@@ -355,6 +355,17 @@ export default function HomePage() {
 
     return (
         <div className="space-y-5">
+            {/* 支出登録ボタン */}
+            <Link
+                to="/expenses/new"
+                className="block"
+            >
+                <GoldButton className="pointer-events-none">
+                    <Plus size={20} />
+                    支出を登録する
+                </GoldButton>
+            </Link>
+
             {/* 集計期間の選択 */}
             <GlassCard>
                 <div className="mb-4 flex items-center gap-2">
@@ -702,17 +713,6 @@ export default function HomePage() {
                     </div>
                 )}
             </GlassCard>
-
-            {/* 支出登録ボタン */}
-            <Link
-                to="/expenses/new"
-                className="block"
-            >
-                <GoldButton className="pointer-events-none">
-                    <Plus size={20} />
-                    支出を登録する
-                </GoldButton>
-            </Link>
         </div>
     );
 }
