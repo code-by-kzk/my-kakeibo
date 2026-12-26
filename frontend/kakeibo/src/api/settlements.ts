@@ -12,6 +12,7 @@ import {
 
 type SettlementApi = {
     id: string;
+    targetMonth: string;
     date: string;
     amount: number;
     fromPerson: Settlement["from"];
@@ -21,6 +22,7 @@ type SettlementApi = {
 };
 
 type SettlementCreateRequest = {
+    targetMonth: string;
     date: string;
     amount: number;
     fromPerson: SettlementInput["from"];
@@ -30,6 +32,7 @@ type SettlementCreateRequest = {
 function toSettlement(data: SettlementApi): Settlement {
     return {
         id: data.id,
+        targetMonth: data.targetMonth,
         date: data.date,
         amount: data.amount,
         from: data.fromPerson,
@@ -52,6 +55,7 @@ export async function createSettlement(
     input: SettlementInput,
 ): Promise<Settlement> {
     const request: SettlementCreateRequest = {
+        targetMonth: input.targetMonth,
         date: input.date,
         amount: input.amount,
         fromPerson: input.from,

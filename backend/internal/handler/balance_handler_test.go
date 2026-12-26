@@ -22,6 +22,10 @@ func (s *stubBalanceCalculator) Calculate(
 	return s.balance, s.err
 }
 
+func (s *stubBalanceCalculator) CalculatePeriod(ctx context.Context, month string) (model.Balance, error) {
+	return model.Balance{Month: month}, s.err
+}
+
 func TestBalanceHandlerGetBalance(t *testing.T) {
 	tests := []struct {
 		name       string
@@ -95,5 +99,27 @@ func TestBalanceHandlerGetBalance(t *testing.T) {
 				)
 			}
 		})
+	}
+}
+
+func TestBalanceHandlerMonth(t *testing.T) {
+	h := NewBalanceHandler(&stubBalanceCalculator{})
+	for _, month := range []string{"2026-11", "past", "2026-13", "2026-1"} {
+		req := httptest.NewRequest(http.MethodGet, "/api/balance?month="+month, nil)
+		rec := httptest.NewRecorder()
+		h.GetBalance(rec, req)
+		if month == "2026-13" || month == "2026-1" {
+			if rec.Code != http.StatusBadRequest {
+				t.Errorf("month=%s: status %d", month, rec.Code)
+			}
+			continue
+		}
+		var got model.Balance
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+			t.Fatal(err)
+		}
+		if rec.Code != http.StatusOK || got.Month != month {
+			t.Errorf("month=%s: status %d, balance %+v", month, rec.Code, got)
+		}
 	}
 }

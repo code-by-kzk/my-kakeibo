@@ -57,22 +57,9 @@ func (s *BalanceService) Calculate(
 		}
 	}
 
-	switch {
-	case net > 0:
-		return model.Balance{
-			Amount:     net,
-			FromPerson: model.PersonB,
-			ToPerson:   model.PersonA,
-		}, nil
+	return model.BalanceFromNet(net), nil
+}
 
-	case net < 0:
-		return model.Balance{
-			Amount:     -net,
-			FromPerson: model.PersonA,
-			ToPerson:   model.PersonB,
-		}, nil
-
-	default:
-		return model.Balance{Amount: 0}, nil
-	}
+func (s *BalanceService) CalculatePeriod(ctx context.Context, month string) (model.Balance, error) {
+	return s.settlementRepo.PeriodBalance(ctx, month)
 }

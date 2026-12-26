@@ -11,6 +11,7 @@ import (
 
 type BalanceCalculator interface {
 	Calculate(ctx context.Context) (model.Balance, error)
+	CalculatePeriod(ctx context.Context, month string) (model.Balance, error)
 }
 
 type BalanceHandler struct {
@@ -29,7 +30,19 @@ func (h *BalanceHandler) GetBalance(
 	w http.ResponseWriter,
 	r *http.Request,
 ) {
-	balance, err := h.service.Calculate(r.Context())
+	month := r.URL.Query().Get("month")
+	if month != "" && month != model.PastPeriod && !model.ValidMonth(month) {
+		http.Error(w, "invalid month", http.StatusBadRequest)
+		return
+	}
+
+	var balance model.Balance
+	var err error
+	if month == "" {
+		balance, err = h.service.Calculate(r.Context())
+	} else {
+		balance, err = h.service.CalculatePeriod(r.Context(), month)
+	}
 	if err != nil {
 		log.Printf("failed to calculate balance: %v", err)
 		http.Error(w, "internal server error", http.StatusInternalServerError)

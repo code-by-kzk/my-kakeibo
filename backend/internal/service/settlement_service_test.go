@@ -21,6 +21,10 @@ func newFakeSettlementRepository() *fakeSettlementRepository {
 	}
 }
 
+func (r *fakeSettlementRepository) PeriodBalance(ctx context.Context, month string) (model.Balance, error) {
+	return model.Balance{}, nil
+}
+
 func (r *fakeSettlementRepository) FindAll(
 	ctx context.Context,
 ) ([]model.Settlement, error) {

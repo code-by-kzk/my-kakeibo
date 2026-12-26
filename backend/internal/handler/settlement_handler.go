@@ -51,6 +51,10 @@ func (h *SettlementHandler) Create(
 	}
 
 	created, err := h.service.Create(r.Context(), settlement)
+	if errors.Is(err, repository.ErrSettlementConflict) {
+		http.Error(w, err.Error(), http.StatusConflict)
+		return
+	}
 	if err != nil {
 		http.Error(w, "internal server error", http.StatusInternalServerError)
 		return

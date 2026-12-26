@@ -1,5 +1,5 @@
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
     ArrowRight,
     CheckCircle2,
@@ -53,6 +53,8 @@ export default function SettlementPage() {
 
     const { settings } = useSettings();
 
+    const currentMonth = getLocalDate().slice(0, 7);
+    const [selectedMonth, setSelectedMonth] = useState(currentMonth);
     const [amountInput, setAmountInput] = useState("");
     const [date, setDate] = useState(getLocalDate);
     const [error, setError] = useState("");
@@ -64,114 +66,56 @@ export default function SettlementPage() {
     const [apiBalance, setApiBalance] =
         useState<BalanceResponse | null>(null);
 
-    const [balanceLoading, setBalanceLoading] = useState(true);
+    const [refreshCount, setRefreshCount] = useState(0);
+    const [refreshing, setRefreshing] = useState(false);
     const [balanceError, setBalanceError] =
         useState<string | null>(null);
+    const balanceLoading = refreshing || (!apiBalance && !balanceError);
 
-    // 残高取得リクエストの管理
-    const balanceControllerRef =
-        useRef<AbortController | null>(null);
-
-    const balanceRequestIdRef = useRef(0);
-
-    const balance = useMemo(() => {
-        if (!apiBalance) {
-            return {
-                from: null,
-                to: null,
-                amount: 0,
-                signedBalance: 0,
-            };
-        }
-
-        return {
-            from: apiBalance.fromPerson,
-            to: apiBalance.toPerson,
-            amount: apiBalance.amount,
-            signedBalance:
-                apiBalance.fromPerson === "B"
-                    ? apiBalance.amount
-                    : apiBalance.fromPerson === "A"
-                        ? -apiBalance.amount
-                        : 0,
-        };
-    }, [apiBalance]);
-
-    // 残高を取得する共通処理
-    const refreshBalance = async (): Promise<boolean> => {
-        // 前のリクエストを中断
-        balanceControllerRef.current?.abort();
-
-        const controller = new AbortController();
-        balanceControllerRef.current = controller;
-
-        const requestId = ++balanceRequestIdRef.current;
-
-        setBalanceLoading(true);
-        setBalanceError(null);
-
-        try {
-            const data = await fetchBalance(controller.signal);
-
-            if (
-                controller.signal.aborted ||
-                requestId !== balanceRequestIdRef.current
-            ) {
-                return false;
-            }
-
-            setApiBalance(data);
-            return true;
-        } catch (error) {
-            if (
-                controller.signal.aborted ||
-                requestId !== balanceRequestIdRef.current
-            ) {
-                return false;
-            }
-
-            console.error(
-                "残高の取得に失敗しました",
-                error,
-            );
-
-            setApiBalance(null);
-            setBalanceError(
-                "未精算残高を取得できませんでした",
-            );
-
-            return false;
-        } finally {
-            if (
-                !controller.signal.aborted &&
-                requestId === balanceRequestIdRef.current
-            ) {
-                setBalanceLoading(false);
-                balanceControllerRef.current = null;
-            }
-        }
+    const balance = {
+        from: apiBalance?.fromPerson ?? null,
+        to: apiBalance?.toPerson ?? null,
+        amount: apiBalance?.amount ?? 0,
     };
 
-    // 初回表示および支出変更時に残高を再取得
+    const months = useMemo(() => {
+        if (!apiBalance) return [];
+        const keys = new Set([
+            currentMonth,
+            ...expenses.map((expense) => expense.date.slice(0, 7)),
+            ...settlements.map((settlement) => settlement.targetMonth),
+        ]);
+        return [...keys]
+            .filter((month) => month >= apiBalance.startMonth && month <= currentMonth)
+            .sort().reverse();
+    }, [apiBalance, currentMonth, expenses, settlements]);
+
+    // 対象月や支出が変わったときに残高を再取得
     useEffect(() => {
-        if (expensesLoading || settlementsLoading) {
+        if (expensesLoading || settlementsLoading || expensesError || settlementsError) {
             return;
         }
 
-        if (expensesError || settlementsError) {
-            return;
-        }
+        const controller = new AbortController();
+        fetchBalance(selectedMonth, controller.signal)
+            .then((data) => {
+                if (controller.signal.aborted) return;
+                setApiBalance(data);
+                setBalanceError(null);
+                setRefreshing(false);
+            })
+            .catch((error) => {
+                if (controller.signal.aborted) return;
+                console.error("残高の取得に失敗しました", error);
+                setApiBalance(null);
+                setBalanceError("未精算残高を取得できませんでした");
+                setRefreshing(false);
+            });
 
-        void refreshBalance();
-
-        return () => {
-            balanceControllerRef.current?.abort();
-            balanceControllerRef.current = null;
-        };
-
-        // expenseRevisionが変わったときに再取得する
-        // eslint-disable-next-line react-hooks/exhaustive-deps
+        return () => controller.abort();
     }, [
+        selectedMonth,
+        refreshCount,
         expenseRevision,
         expensesLoading,
         settlementsLoading,
@@ -179,8 +123,14 @@ export default function SettlementPage() {
         settlementsError,
     ]);
 
+    const refreshBalance = () => {
+        setRefreshing(true);
+        setBalanceError(null);
+        setRefreshCount((count) => count + 1);
+    };
+
     // 手動で残高を再取得
-    const handleRefreshBalance = async () => {
+    const handleRefreshBalance = () => {
         if (
             balanceLoading ||
             isSubmitting ||
@@ -192,7 +142,7 @@ export default function SettlementPage() {
         setError("");
         setSuccess("");
 
-        await refreshBalance();
+        refreshBalance();
     };
 
     const getName = (person: Person | null) => {
@@ -202,12 +152,14 @@ export default function SettlementPage() {
 
     const history = useMemo(
         () =>
-            [...settlements].sort(
-                (a, b) =>
-                    b.date.localeCompare(a.date) ||
-                    b.id.localeCompare(a.id),
-            ),
-        [settlements],
+            settlements
+                .filter((settlement) => settlement.targetMonth === apiBalance?.month)
+                .sort(
+                    (a, b) =>
+                        b.date.localeCompare(a.date) ||
+                        b.id.localeCompare(a.id),
+                ),
+        [apiBalance?.month, settlements],
     );
 
     const selectedAmount = Number(amountInput);
@@ -262,8 +214,13 @@ export default function SettlementPage() {
 
         // 指定日時点の残高を検証
         const balanceOnDate = calculateSettlementBalance(
-            expenses,
-            settlements,
+            expenses.filter((expense) => {
+                const month = expense.date.slice(0, 7);
+                return apiBalance.month === "past"
+                    ? month < apiBalance.startMonth
+                    : month === apiBalance.month;
+            }),
+            history,
             date,
         );
 
@@ -282,6 +239,7 @@ export default function SettlementPage() {
 
         try {
             await addSettlement({
+                targetMonth: apiBalance.month,
                 date,
                 from: balance.from,
                 to: balance.to,
@@ -290,18 +248,12 @@ export default function SettlementPage() {
 
             setAmountInput("");
 
-            const refreshed = await refreshBalance();
-
-            if (refreshed) {
-                setSuccess("精算を記録しました");
-            } else {
-                setSuccess(
-                    "精算を記録しましたが、残高の更新に失敗しました",
-                );
-            }
+            refreshBalance();
+            setSuccess("精算を記録しました");
         } catch (error) {
             console.error(error);
-            setError("精算の登録に失敗しました");
+            setError("精算の登録に失敗しました。最新の残高を確認してください");
+            refreshBalance();
         } finally {
             setIsSubmitting(false);
         }
@@ -328,15 +280,8 @@ export default function SettlementPage() {
         try {
             await deleteSettlement(id);
 
-            const refreshed = await refreshBalance();
-
-            if (refreshed) {
-                setSuccess("精算履歴を削除しました");
-            } else {
-                setSuccess(
-                    "精算履歴を削除しましたが、残高の更新に失敗しました",
-                );
-            }
+            refreshBalance();
+            setSuccess("精算履歴を削除しました");
         } catch (error) {
             console.error(error);
             setError("精算履歴の削除に失敗しました");
@@ -386,21 +331,45 @@ export default function SettlementPage() {
                 </p>
             </div>
 
+            {apiBalance && (
+                <label className="flex items-center justify-between gap-3 text-sm text-mist">
+                    対象月
+                    <select
+                        value={apiBalance.month}
+                        disabled={balanceLoading || isSubmitting || deletingId !== null}
+                        onChange={(event) => {
+                            setSelectedMonth(event.target.value);
+                            setRefreshing(true);
+                            setAmountInput("");
+                            setDate(getLocalDate());
+                            setError("");
+                            setSuccess("");
+                        }}
+                        className="rounded-xl border border-gold/30 bg-night-light px-4 py-3 text-moon"
+                    >
+                        {months.map((month) => (
+                            <option key={month} value={month}>
+                                {month.replace("-", "年")}月
+                            </option>
+                        ))}
+                        <option value="past">過去分（{apiBalance.startMonth.replace("-", "年")}月より前）</option>
+                    </select>
+                </label>
+            )}
+
             {/* 未精算残高 */}
             <section className="rounded-2xl border border-gold/30 bg-night-light/80 p-6 shadow-[0_0_35px_rgba(220,195,151,0.07)] backdrop-blur-xl">
                 <div className="flex items-center justify-between gap-3">
                     <div className="flex items-center gap-2 text-gold">
                         <Wallet size={18} />
                         <span className="text-sm">
-                            現在の未精算額
+                            対象月の未精算額
                         </span>
                     </div>
 
                     <button
                         type="button"
-                        onClick={() =>
-                            void handleRefreshBalance()
-                        }
+                        onClick={handleRefreshBalance}
                         disabled={
                             balanceLoading ||
                             isSubmitting ||
@@ -472,7 +441,7 @@ export default function SettlementPage() {
                 )}
 
                 <p className="mt-5 text-center text-xs leading-relaxed text-mist">
-                    未精算額は翌月以降も自動で繰り越されます
+                    精算日は実際に支払った日を指定してください。翌月以降の支払いも対象月に反映されます。
                 </p>
             </section>
 
@@ -635,7 +604,7 @@ export default function SettlementPage() {
 
                 {history.length === 0 ? (
                     <p className="py-8 text-center text-sm text-mist">
-                        精算履歴はまだありません
+                        この期間の精算履歴はまだありません
                     </p>
                 ) : (
                     <div className="space-y-3">

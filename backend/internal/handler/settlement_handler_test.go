@@ -17,6 +17,10 @@ type testSettlementRepository struct {
 	items map[string]model.Settlement
 }
 
+func (r *testSettlementRepository) PeriodBalance(ctx context.Context, month string) (model.Balance, error) {
+	return model.Balance{}, nil
+}
+
 func (r *testSettlementRepository) FindAll(
 	ctx context.Context,
 ) ([]model.Settlement, error) {

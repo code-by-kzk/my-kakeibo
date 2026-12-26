@@ -14,6 +14,26 @@ func TestSettlementValidate(t *testing.T) {
 			wantErr: false,
 		},
 		{
+			name: "翌月の支払い",
+			modify: func(s *Settlement) {
+				s.TargetMonth = "2026-10"
+			},
+		},
+		{
+			name: "精算日より後の対象月",
+			modify: func(s *Settlement) {
+				s.TargetMonth = "2026-12"
+			},
+			wantErr: true,
+		},
+		{
+			name: "不正な対象月",
+			modify: func(s *Settlement) {
+				s.TargetMonth = "2026-13"
+			},
+			wantErr: true,
+		},
+		{
 			name: "金額が0",
 			modify: func(s *Settlement) {
 				s.Amount = 0

@@ -6,13 +6,14 @@ import (
 )
 
 type Settlement struct {
-	ID         string    `json:"id"`
-	Date       string    `json:"date"`
-	Amount     int64     `json:"amount"`
-	FromPerson Person    `json:"fromPerson"`
-	ToPerson   Person    `json:"toPerson"`
-	CreatedAt  time.Time `json:"createdAt"`
-	UpdatedAt  time.Time `json:"updatedAt"`
+	TargetMonth string    `json:"targetMonth,omitempty"`
+	ID          string    `json:"id"`
+	Date        string    `json:"date"`
+	Amount      int64     `json:"amount"`
+	FromPerson  Person    `json:"fromPerson"`
+	ToPerson    Person    `json:"toPerson"`
+	CreatedAt   time.Time `json:"createdAt"`
+	UpdatedAt   time.Time `json:"updatedAt"`
 }
 
 func (s Settlement) Validate() error {
@@ -22,6 +23,12 @@ func (s Settlement) Validate() error {
 
 	if _, err := time.Parse("2006-01-02", s.Date); err != nil {
 		return errors.New("invalid date")
+	}
+
+	if s.TargetMonth != "" && s.TargetMonth != PastPeriod {
+		if !ValidMonth(s.TargetMonth) || s.TargetMonth > s.Date[:7] {
+			return errors.New("invalid targetMonth")
+		}
 	}
 
 	if s.FromPerson != PersonA && s.FromPerson != PersonB {

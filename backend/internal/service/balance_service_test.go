@@ -53,6 +53,10 @@ type balanceSettlementRepository struct {
 	err         error
 }
 
+func (r *balanceSettlementRepository) PeriodBalance(ctx context.Context, month string) (model.Balance, error) {
+	return model.Balance{}, r.err
+}
+
 func (r *balanceSettlementRepository) FindAll(
 	ctx context.Context,
 ) ([]model.Settlement, error) {

@@ -132,3 +132,53 @@ func TestPostgresSettlementRepositoryCRUD(t *testing.T) {
 		}
 	})
 }
+
+func TestPostgresMonthlyBalance(t *testing.T) {
+	_, pool := setupTestRepository(t)
+	ctx := context.Background()
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+
+	// テスト用の一時テーブルだけを参照し、既存の家計簿から分離する。
+	_, err = tx.Exec(ctx, `
+		CREATE TEMP TABLE settlement_period_settings (start_month date);
+		INSERT INTO settlement_period_settings VALUES ('2026-11-01');
+		CREATE TEMP TABLE expenses (date date, payer text, share_a bigint, share_b bigint);
+		INSERT INTO expenses VALUES
+			('2026-10-31', 'A', 1000, 1000),
+			('2026-11-01', 'A', 1500, 1500),
+			('2026-12-01', 'B', 800, 800);
+		CREATE TEMP TABLE settlements (date date, target_month date, from_person text, amount bigint);
+		INSERT INTO settlements VALUES
+			('2026-10-31', NULL, 'B', 300),
+			('2026-12-05', '2026-11-01', 'B', 500);
+	`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct {
+		month, throughDate, wantMonth string
+		net                           int64
+	}{
+		{"past", "", "past", 700},
+		{"2026-10", "", "past", 700},
+		{"2026-11", "", "2026-11", 1000},
+		{"2026-11", "2026-12-04", "2026-11", 1500},
+		{"2026-12", "", "2026-12", -800},
+		{"2027-01", "", "2027-01", 0},
+	} {
+		got, err := periodBalance(ctx, tx, tt.month, tt.throughDate)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := model.BalanceFromNet(tt.net)
+		want.Month = tt.wantMonth
+		want.StartMonth = "2026-11"
+		if got != want {
+			t.Errorf("month=%s through=%s: got %+v, want %+v", tt.month, tt.throughDate, got, want)
+		}
+	}
+}
